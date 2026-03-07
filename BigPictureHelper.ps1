@@ -55,6 +55,7 @@ if (-not (Test-Path $ConfigPath)) {
         CurrentMode = "PC"
         AutoRunBigPictureOnTV = $false
         BigPictureDelayMs = 1000
+        BigPictureCloseDelayMs = 1000
 
         StartupEnabled = $true
     }
@@ -231,6 +232,10 @@ if (-not $Config.PSObject.Properties["AutoRunBigPictureOnTV"]) {
 }
 if (-not $Config.PSObject.Properties["BigPictureDelayMs"]) {
     $Config | Add-Member -NotePropertyName "BigPictureDelayMs" -NotePropertyValue 1000
+    Save-Config $Config
+}
+if (-not $Config.PSObject.Properties["BigPictureCloseDelayMs"]) {
+    $Config | Add-Member -NotePropertyName "BigPictureCloseDelayMs" -NotePropertyValue 1000
     Save-Config $Config
 }
 if (-not $Config.PSObject.Properties["AutoSwitchDisplayMode"]) {
@@ -532,6 +537,17 @@ function Get-BigPictureDelayMs($cfg) {
     if ($delay -gt 600000) { $delay = 600000 }
     return $delay
 }
+function Get-BigPictureCloseDelayMs($cfg) {
+    $raw = 1000
+    if ($cfg -and $cfg.PSObject.Properties["BigPictureCloseDelayMs"]) {
+        $raw = $cfg.BigPictureCloseDelayMs
+    }
+    $delay = 0
+    if (-not [int]::TryParse([string]$raw, [ref]$delay)) { $delay = 1000 }
+    if ($delay -lt 0) { $delay = 0 }
+    if ($delay -gt 600000) { $delay = 600000 }
+    return $delay
+}
 function Schedule-BigPictureLaunch([int]$delayMs) {
     if ($script:bigPictureLaunchTimer) {
         $script:bigPictureLaunchTimer.Stop()
@@ -551,6 +567,37 @@ function Schedule-BigPictureLaunch([int]$delayMs) {
     })
     $script:bigPictureLaunchTimer.Start()
     Log "Auto Big Picture launch scheduled in $delayMs ms"
+}
+function Schedule-BigPictureCloseRevert([int]$delayMs) {
+    if ($script:bigPictureCloseTimer) { return }
+    $script:bigPictureCloseTimer = New-Object System.Windows.Forms.Timer
+    $script:bigPictureCloseTimer.Interval = [Math]::Max(1, $delayMs)
+    $script:bigPictureCloseTimer.Add_Tick({
+        try {
+            $script:bigPictureCloseTimer.Stop()
+            if ($global:CurrentMode -eq "TV" -and $global:AwaitingBigPictureExit -and -not (Test-BigPictureActive)) {
+                Apply-Profile "PC"
+                Log "Big Picture closed (delayed revert) - reverted to PC"
+            } else {
+                Log "Big Picture close revert skipped (state changed before delay elapsed)"
+            }
+        } finally {
+            $script:bigPictureCloseTimer.Dispose()
+            $script:bigPictureCloseTimer = $null
+        }
+    })
+    $script:bigPictureCloseTimer.Start()
+    Log "Big Picture close revert scheduled in $delayMs ms"
+}
+function Cancel-BigPictureCloseRevert {
+    if (-not $script:bigPictureCloseTimer) { return }
+    try {
+        $script:bigPictureCloseTimer.Stop()
+        $script:bigPictureCloseTimer.Dispose()
+    } finally {
+        $script:bigPictureCloseTimer = $null
+    }
+    Log "Big Picture close revert canceled"
 }
 function Update-TrayModeVisual {
     if ($script:itemStatus) {
@@ -750,6 +797,24 @@ function Show-ConfigUI {
     $lblDelayMs.Size = "30,22"
     $lblDelayMs.Anchor = "Left,Bottom"
     $form.Controls.Add($lblDelayMs)
+    $lblCloseDelay = New-Object Windows.Forms.Label
+    $lblCloseDelay.Text = "Revert delay:"
+    $lblCloseDelay.Location = "10,465"
+    $lblCloseDelay.Size = "80,22"
+    $lblCloseDelay.Anchor = "Left,Bottom"
+    $form.Controls.Add($lblCloseDelay)
+    $txtCloseDelayMs = New-Object Windows.Forms.TextBox
+    $txtCloseDelayMs.Location = "95,463"
+    $txtCloseDelayMs.Size = "90,22"
+    $txtCloseDelayMs.Anchor = "Left,Bottom"
+    $txtCloseDelayMs.Text = [string](Get-BigPictureCloseDelayMs $cfg)
+    $form.Controls.Add($txtCloseDelayMs)
+    $lblCloseDelayMs = New-Object Windows.Forms.Label
+    $lblCloseDelayMs.Text = "ms"
+    $lblCloseDelayMs.Location = "190,465"
+    $lblCloseDelayMs.Size = "30,22"
+    $lblCloseDelayMs.Anchor = "Left,Bottom"
+    $form.Controls.Add($lblCloseDelayMs)
     $txtDelayMs.Enabled = $chkAutoBigPicture.Checked
     $lblDelay.Enabled = $chkAutoBigPicture.Checked
     $lblDelayMs.Enabled = $chkAutoBigPicture.Checked
@@ -760,7 +825,7 @@ function Show-ConfigUI {
     })
 
     $chkStartupEnabled = New-Object Windows.Forms.CheckBox
-        $chkStartupEnabled.Location = "10,470"
+        $chkStartupEnabled.Location = "10,495"
         $chkStartupEnabled.Size = "280,22"
         $chkStartupEnabled.Anchor = "Left,Bottom"
         $chkStartupEnabled.Text = "Start on Windows startup"
@@ -796,6 +861,16 @@ function Show-ConfigUI {
             ) | Out-Null
             return
         }
+        $closeDelayMs = 0
+        if (-not [int]::TryParse($txtCloseDelayMs.Text.Trim(), [ref]$closeDelayMs) -or $closeDelayMs -lt 0) {
+            [System.Windows.Forms.MessageBox]::Show(
+                "Revert delay must be a non-negative integer in milliseconds.",
+                "Invalid Revert Delay",
+                [System.Windows.Forms.MessageBoxButtons]::OK,
+                [System.Windows.Forms.MessageBoxIcon]::Warning
+            ) | Out-Null
+            return
+        }
         if ($pcCombo.SelectedIndex -ge 0) {
             $sel = $pcAudioList[$pcCombo.SelectedIndex]
             $cfg.Profiles.PC.AudioId   = $sel.Id; $cfg.Profiles.PC.AudioName = $sel.Name
@@ -822,6 +897,11 @@ function Show-ConfigUI {
             $cfg.BigPictureDelayMs = $delayMs
         } else {
             $cfg | Add-Member -NotePropertyName "BigPictureDelayMs" -NotePropertyValue $delayMs
+        }
+        if ($cfg.PSObject.Properties["BigPictureCloseDelayMs"]) {
+            $cfg.BigPictureCloseDelayMs = $closeDelayMs
+        } else {
+            $cfg | Add-Member -NotePropertyName "BigPictureCloseDelayMs" -NotePropertyValue $closeDelayMs
         }
         if ($cfg.PSObject.Properties["AutoSwitchDisplayMode"]) {
             $cfg.AutoSwitchDisplayMode = $chkAutoSwitchDisplay.Checked
@@ -951,6 +1031,7 @@ function Handle-BigPictureClosed([string]$source) {
     }
     if ($hasBP) {
         $global:BigPictureSeen = $true
+        Cancel-BigPictureCloseRevert
         return
     }
     if (-not $global:BigPictureSeen) {
@@ -958,8 +1039,10 @@ function Handle-BigPictureClosed([string]$source) {
         if ($startupAge -lt $BigPictureLaunchGraceSeconds) { return }
     }
     if ($global:CurrentMode -eq "TV") {
-        Apply-Profile "PC"
-        Log "Big Picture closed ($source) - reverted to PC"
+        $cfg = Load-Config
+        $delayMs = Get-BigPictureCloseDelayMs $cfg
+        Schedule-BigPictureCloseRevert $delayMs
+        Log "Big Picture closed ($source) - queued revert to PC"
     } else {
         $global:AwaitingBigPictureExit = $false
     }

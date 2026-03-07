@@ -12,18 +12,18 @@ Many setups keep a TV connected but unused most of the time. Before playing, you
 - Switches display mode (`extend` for TV, `internal` for PC) 🖥️➡️📺  
 - Switches default output audio per selected profile 🔊  
 - Optionally auto-runs Big Picture after a configurable delay when TV mode is enabled ⏱️  
-- Returns to PC mode when Big Picture is closed 🔄  
+- Returns to PC mode when Big Picture is closed 🔄
 
 
 ## Quick Start 🚀
-1. Run `BigPictureHelper.lnk`, `BigPictureHelper.ps1`, or `BigPictureHelper.exe`  
-2. Open tray icon → **Open Config**  
-3. Select:  
-   - PC audio device  
-   - TV audio device  
-   - TV display  
-   - Hotkey (default: `Ctrl+Shift+B`) ⌨️  
-4. (Optional) Enable **Auto run Big Picture on TV mode** and set delay in ms ⏳  
+1. Run `BigPictureHelper.lnk`, `BigPictureHelper.ps1`, or `BigPictureHelper.exe`
+2. Open tray icon → **Open Config**
+3. Select:
+   - PC audio device
+   - TV audio device
+   - TV display
+   - Hotkey (default: `Ctrl+Shift+B`) ⌨️
+4. (Optional) Enable **Auto run Big Picture on TV mode** and set delay in ms ⏳
 5. Save ✅
    
 For startup behavior, you can use either script or exe mode:
@@ -79,8 +79,7 @@ When active, Steam will switch your primary display to the one selected in Prefe
   <img src="develop/screenshots/screenshot_display.png" width="400">
 </p>
 </details>
-
-
+ 
 ## Tray Menu 🖱️
 - `Status: PC mode` / `Status: TV mode`  
 - `Switch to TV`  
@@ -107,7 +106,16 @@ Hotkey is a combination of modifier sub-commands + main key:
 Examples:
 - `Ctrl+Shift+B`  
 - `Ctrl+Alt+F1`  
-- `Shift+F5`  
+- `Shift+F5`
+
+## Troubleshooting 🛠️
+- Sometimes after a long gaming session, Steam may bug and the second screen can start flickering.
+- Quick fix:
+  1. Close the game.
+  2. Return to PC mode.
+  3. Reload the video driver with `Win + Shift + Ctrl + B`.
+
+This usually restores the second screen without rebooting, but if it happens again, reboot fixes it.
 
 ---
 
