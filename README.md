@@ -111,9 +111,9 @@ Examples:
 ## Troubleshooting 🛠️
 - Sometimes after a long gaming session, Steam may bug and the second screen can start flickering.
 - Quick fix:
-  1. Close the game.
-  2. Return to PC mode.
-  3. Reload the video driver with `Win + Shift + Ctrl + B`.
+  - Close the game.
+  - Return to PC mode.
+  - Reload the video driver with `Win + Shift + Ctrl + B`.
 
 This usually restores the second screen without rebooting, but if it happens again, reboot fixes it.
 
